@@ -1,6 +1,7 @@
 using PaperClippy.Core.Mascot.Animation;
 using PaperClippy.Core.Personality;
 using PaperClippy.Core.Speech;
+using PaperClippy.Core.Todos;
 
 namespace PaperClippy.Core.Mascot.Behavior;
 
@@ -22,6 +23,8 @@ public sealed class GemBrain : IDisposable
     private static readonly TimeSpan PresencePollAwake = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PresencePollAsleep = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LongAway = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan TaskRemarkGap = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan OverdueNudgeDelay = TimeSpan.FromSeconds(25);
 
     private static readonly string[] TourSteps =
     [
@@ -53,12 +56,16 @@ public sealed class GemBrain : IDisposable
     private TimeSpan _frameDueAt;
     private MascotState _talkMood = MascotState.Idle;
     private BubbleContent? _bubble;
+    private TodoSummary? _tasks;
+    private TimeSpan? _lastTaskRemark;
+    private TimeSpan? _lastCelebration;
 
     private IDisposable? _frame;
     private IDisposable? _chatter;
     private IDisposable? _presenceTimer;
     private IDisposable? _talkEnd;
     private IDisposable? _startupTimer;
+    private IDisposable? _taskTimer;
 
     public GemBrain(IGemStage stage, IClock clock, IScheduler scheduler, IPresenceSource presence, Random? random = null)
     {
@@ -124,10 +131,10 @@ public sealed class GemBrain : IDisposable
 
     private void CancelTimers()
     {
-        foreach (var timer in new[] { _frame, _chatter, _presenceTimer, _talkEnd, _startupTimer })
+        foreach (var timer in new[] { _frame, _chatter, _presenceTimer, _talkEnd, _startupTimer, _taskTimer })
             timer?.Dispose();
 
-        _frame = _chatter = _presenceTimer = _talkEnd = _startupTimer = null;
+        _frame = _chatter = _presenceTimer = _talkEnd = _startupTimer = _taskTimer = null;
     }
 
     // ============================================================== settings
@@ -417,6 +424,18 @@ public sealed class GemBrain : IDisposable
                 _stage.Execute(HostCommand.OpenSettings);
                 break;
 
+            case "task":
+                CloseBubbleInternal();
+                switch (arg)
+                {
+                    case "new": _stage.Execute(HostCommand.NewTask); break;
+                    case "open": _stage.Execute(HostCommand.OpenTasks); break;
+                    case "today": _stage.Execute(HostCommand.OpenTodayTasks); break;
+                    case "overdue": _stage.Execute(HostCommand.OpenOverdueTasks); break;
+                }
+
+                break;
+
             case "quiet":
                 CloseBubbleInternal();
                 SetQuietMode(!_settings.QuietMode);
@@ -509,7 +528,7 @@ public sealed class GemBrain : IDisposable
 
     // ============================================================== menu, tour, first run
 
-    private void ShowMenu(string page) => Present(GemMenu.Build(page, _settings, _stage.Scale), MascotState.Idle);
+    private void ShowMenu(string page) => Present(GemMenu.Build(page, _settings, _stage.Scale, _tasks), MascotState.Idle);
 
     private void ShowTourStep(int index)
     {
@@ -534,9 +553,107 @@ public sealed class GemBrain : IDisposable
         _startupTimer = null;
 
         if (!_settings.FirstRunDone)
+        {
             ShowFirstRun();
-        else if (ChatterPolicy.CanSpeakUnprompted(_settings, _clock.LocalNow))
+            return;
+        }
+
+        if (ChatterPolicy.CanSpeakUnprompted(_settings, _clock.LocalNow))
             Say(MessageCategory.Startup, SpeechPriority.Ambient);
+
+        // A gentle word about overdue tasks, once, a little after the greeting.
+        _taskTimer = _scheduler.ScheduleOnce(OverdueNudgeDelay, () =>
+        {
+            _taskTimer = null;
+            TryOverdueNudge();
+        });
+    }
+
+    // ============================================================== tasks
+
+    /// <summary>The app tells Gem how the task list looks (at startup and after every change). Gem never reads tasks itself.</summary>
+    public void SetTaskSummary(TodoSummary summary) => _tasks = summary;
+
+    /// <summary>A task was just created: a little bounce, and (if Gem is allowed to speak and hasn't just done so) an encouraging word.</summary>
+    public void OnTaskCreated()
+    {
+        if (!_visible || _asleep || _grabbed)
+            return;
+
+        var now = _clock.Now;
+        _animator.React(Reaction.Bounce, now);
+        if (CanRemarkOnTask(now))
+            RemarkOnTask(MessageCategory.TaskCreated, now);
+
+        Wake();
+    }
+
+    /// <summary>
+    /// A task was just completed. Clearing the whole list earns confetti and a remark once it settles; otherwise Gem
+    /// comments if it may, and celebrates quietly (at most every 20 seconds) if it may not.
+    /// </summary>
+    public void OnTaskCompleted(int openRemaining)
+    {
+        if (!_visible || _asleep || _grabbed)
+            return;
+
+        var now = _clock.Now;
+        var canRemark = CanRemarkOnTask(now);
+
+        if (openRemaining == 0)
+        {
+            _lastCelebration = now;
+            RequestExpression(MascotState.Celebrating);
+            if (canRemark)
+            {
+                _lastTaskRemark = now;
+                _taskTimer?.Dispose();
+                _taskTimer = _scheduler.ScheduleOnce(TimeSpan.FromSeconds(2.8), () =>
+                {
+                    _taskTimer = null;
+                    Say(MessageCategory.NoTasks, SpeechPriority.Normal);
+                });
+            }
+
+            return;
+        }
+
+        if (canRemark)
+        {
+            _animator.React(Reaction.Bounce, now);
+            RemarkOnTask(MessageCategory.TaskCompleted, now);
+        }
+        else if (_lastCelebration is not { } last || now - last >= TaskRemarkGap)
+        {
+            _lastCelebration = now;
+            RequestExpression(MascotState.Celebrating);
+        }
+        else
+        {
+            RequestExpression(MascotState.Happy, TimeSpan.FromSeconds(1.6));
+        }
+
+        Wake();
+    }
+
+    // Reacting to the user's own tasks counts as speaking up on its own: it respects Quiet mode, quiet hours and "never chatter".
+    private bool CanRemarkOnTask(TimeSpan now)
+        => ChatterPolicy.CanSpeakUnprompted(_settings, _clock.LocalNow)
+           && (_lastTaskRemark is not { } last || now - last >= TaskRemarkGap);
+
+    private void RemarkOnTask(MessageCategory category, TimeSpan now)
+    {
+        if (Say(category, SpeechPriority.Normal))
+            _lastTaskRemark = now;
+    }
+
+    private void TryOverdueNudge()
+    {
+        if (_tasks is { Overdue: > 0 } && _visible && !_asleep && !_grabbed && _bubble is null
+            && ChatterPolicy.CanSpeakUnprompted(_settings, _clock.LocalNow))
+        {
+            Say(MessageCategory.TasksOverdue, SpeechPriority.Ambient);
+        }
     }
 
     private void ShowFirstRun()
@@ -577,13 +694,19 @@ public sealed class GemBrain : IDisposable
 
         if (_visible && !_asleep && !_grabbed && _bubble is null && longEnoughSinceLastWord
             && ChatterPolicy.CanSpeakUnprompted(_settings, _clock.LocalNow)
-            && _engine.PickChatter(_settings.Personality, _clock.LocalNow) is { } message)
+            && PickUnpromptedLine() is { } message)
         {
             SayMessage(message, SpeechPriority.Ambient);
         }
 
         ScheduleChatter();
     }
+
+    /// <summary>Usually a quip or tip; about a third of the time, a gentle reminder instead when tasks are overdue.</summary>
+    private GemMessage? PickUnpromptedLine()
+        => _tasks is { Overdue: > 0 } && _random.NextDouble() < 0.35
+            ? _engine.Pick(MessageCategory.TasksOverdue, _settings.Personality, _clock.LocalNow)
+            : _engine.PickChatter(_settings.Personality, _clock.LocalNow);
 
     // ============================================================== sleeping and presence
 

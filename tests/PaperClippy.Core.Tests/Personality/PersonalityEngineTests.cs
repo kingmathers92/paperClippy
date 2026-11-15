@@ -33,6 +33,7 @@ public class PersonalityEngineTests
             [MessageCategory.Grabbed] = 4, [MessageCategory.QuietOn] = 3, [MessageCategory.QuietOff] = 3, [MessageCategory.Nap] = 3,
             [MessageCategory.NoTasks] = 4, [MessageCategory.TaskCompleted] = 4, [MessageCategory.DeadlineApproaching] = 4,
             [MessageCategory.CreatingNote] = 4, [MessageCategory.FocusStart] = 4, [MessageCategory.FocusBreak] = 4,
+            [MessageCategory.TaskCreated] = 4, [MessageCategory.TasksOverdue] = 4,
         };
 
         foreach (var category in Enum.GetValues<MessageCategory>())

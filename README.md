@@ -6,10 +6,11 @@ and focus sessions company.
 
 Native WPF on .NET 10. Fully offline. No account, no telemetry, no cloud. All data stays in a local SQLite file.
 
-> **Status: Milestone 2 of 5 (Mascot experience).** Gem is alive: it blinks, glances around, follows your mouse
-> with its eyes, bounces, sleeps, and talks in speech bubbles with a personality that is funny and occasionally
-> sarcastic. Clicking Gem opens a little menu. Notes, to-dos, reminders, the focus timer and themes are **not
-> built yet** - see [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: Milestone 3.2 - the To-Do Manager.** On top of the animated companion from Milestone 2, PaperClippy now has
+> a complete task manager: a "My Tasks" window, a fast task editor, due dates and times, priorities, tags, search,
+> filters, sorting, manual ordering, and progress - all stored in a local SQLite file - plus Gem and the tray menu
+> that open and react to your tasks. **Sticky Notes do not exist yet** (see the note below), and reminders and
+> notifications are the next milestone.
 
 ![Gem's expressions](assets/mascot/expressions.png)
 
@@ -18,6 +19,15 @@ Native WPF on .NET 10. Fully offline. No account, no telemetry, no cloud. All da
 PaperClippy is an independent product. [PaperTodo](https://github.com/snownico0722/PaperTodo) (PolyForm
 Noncommercial license) was studied only to understand the desktop-paper experience; no PaperTodo code or
 assets are used. Gem is original artwork and is not Microsoft's Office Assistant.
+
+## Heads-up about the brief for this milestone
+
+The Milestone 3.2 brief refers to an "existing Notes implementation" and an "existing Task domain model, repository and
+migrations". **This codebase had neither**: it ended at Milestone 2 (Gem, bubbles, personality, settings). So the whole
+task stack was built from scratch here (domain, schema, repository, UI, Gem and tray integration), and there was no
+Sticky Notes code to preserve or to test for regressions. If you have a separate local copy that already contains
+Notes or an earlier task foundation, this work will need merging onto it; the pieces are deliberately separate
+(`PaperClippy.Core/Todos`, `SqliteTodoRepository`, `src/PaperClippy.App/Tasks`) to make that practical.
 
 ## Build and run (Windows 10/11, x64 or ARM64)
 
@@ -37,6 +47,28 @@ dotnet run --project src/PaperClippy.App
 ```
 
 Data lives in `%LOCALAPPDATA%\PaperClippy` (`data\paperclippy.db`, `logs\paperclippy.log`).
+
+## The To-Do Manager
+
+- **My Tasks window** (tray -> *My Tasks*, Gem's menu, or Ctrl+N inside it): a sidebar of **All Tasks / Today / Upcoming /
+  Overdue / Completed** with live counts, a searchable list, filters by priority and tag, four sort orders (manual,
+  due date, priority, newest), a progress bar, helpful empty states, and a status bar that reports every success and failure.
+- **Task editor**: only a title is required (type, press Enter). Priority, due date (with Today / Tomorrow / Next week
+  buttons), optional due time, notes and tags are optional and tucked under *More details*.
+- **Per task**: title, notes, completed, priority (Low / Normal / High / Urgent), due date, optional due time, tags, created /
+  updated / completed timestamps, and manual order.
+- **Manual ordering** with *Move up / Move down* (toolbar, right-click, or Alt+Up / Alt+Down). Drag-and-drop was deliberately
+  **not** built: it cannot be tested here, and the keyboard route is reliable and accessible.
+- **Keyboard**: Ctrl+N new, Enter edit, Space complete, Delete delete (with confirmation), Ctrl+F search, F5 refresh, Esc clears search.
+- **Gem**: the click menu now starts with *New task...*, *My tasks*, *Today's tasks (n)* and *Overdue tasks (n)* (all the old
+  entries are still there). Gem hops and says something encouraging when you add a task, celebrates when you finish one (confetti
+  when you clear the list), and mentions overdue tasks gently once after startup and now and then - all through the existing
+  personality engine, and all silenced by Quiet mode.
+- **Reminders foundation** (no notifications yet): pure functions decide overdue / today / upcoming, and `NextTransition`
+  says exactly when the next status change happens, so the next milestone can wake at the right moment instead of polling.
+- **Data safety**: tasks live in SQLite (migration 2); every statement is parameterised; saves are transactional; the
+  database is **backed up automatically before every schema upgrade** (last 5 kept); database errors become readable messages
+  and log entries, never crashes or silent failures; all database work runs off the UI thread.
 
 ## What Gem does
 
@@ -75,25 +107,31 @@ single instance, SQLite with migrations and damaged-file recovery.
 
 ## Verification status - please read
 
-This was written in a Linux sandbox with no access to NuGet or Windows. Here is exactly what was and was not verified:
+This was written in a Linux sandbox with no access to NuGet or Windows, so **the WPF layer has never been compiled or run**.
+Nothing below is claimed beyond what was actually executed.
 
-| Part | State |
-|---|---|
-| **`PaperClippy.Core`**: animation engine, personality, speech timing/shape/placement, settings, menu, and the "brain" that ties them together | Built with warnings-as-errors. **173 unit tests executed and passing**, including simulated hours of chatter, sleep and menu use on a virtual clock. Tests were mutation-checked (broke the logic on purpose and confirmed they fail). |
-| How Gem *looks* | Real animator output was rendered to images and reviewed (`assets/mascot/expressions.png`, `bubble-style.png`). The XAML mirrors that structure but has not been rendered by WPF. |
-| SQL and SQLite behaviour the persistence layer relies on | Checked against SQLite 3.45 directly. |
-| `PaperClippy.Infrastructure` + its 14 tests | Type-checked against an API-shaped stub of `Microsoft.Data.Sqlite`. **Never executed.** |
-| `PaperClippy.App` (WPF windows, bubble, settings dialog, tray, Win32 interop) | **Never compiled or run.** XAML well-formed; every XAML name, handler and resource key cross-checked against code by script; code desk-reviewed. |
+| Part | Implemented | Verified how |
+|---|---|---|
+| Task domain: validation, tags, due-date / overdue / today / upcoming rules, filtering, sorting, manual ordering, wording | yes | **Tested: 59 unit tests executed and passing** (Core total: **252**) |
+| `TodoService` (create / update / complete / delete / reorder, timestamps, local-time handling, events, failures) | yes | **Tested** against an in-memory repository, executed |
+| SQLite storage: schema, round-trips, restart persistence, cascade delete, constraints, concurrency, backups, migration from the previous release, failure handling | yes | **Tested: 39 Infrastructure tests (25 of them new for tasks) executed against real SQLite 3.45** through a strict P/Invoke stand-in for `Microsoft.Data.Sqlite` (not the real NuGet package); mutation-checked |
+| Gem's brain: menu entries, host commands, task reactions, overdue reminders | yes | **Tested**: 16 tests on a virtual clock, executed |
+| XAML/project sanity (well-formed, unique names, handlers exist, resource keys exist) | yes | **Tested**: executed over every real XAML file; proven to catch the original `GemView.xaml` bug |
+| WPF windows and view models (`TaskWindow`, `TaskEditorWindow`, view models, `TaskCoordinator`, tray and Gem wiring) | yes | **Not tested.** Syntax-checked by the compiler (no syntax errors), XAML cross-checked, desk-reviewed. Never built or run. |
+| Drag-and-drop reordering | **no** (Move up/down instead) | n/a |
+| Reminders / notifications | **no** (foundation only) | n/a |
+| Sticky Notes | **not in this codebase** | n/a |
 
-So the first `dotnet build` / `dotnet test` on Windows is the real test of Infrastructure and App - expect, at worst,
-small compile fixes. [docs/TESTING.md](docs/TESTING.md) lists the manual checks, riskiest first.
+The commands in the brief (`dotnet restore/build/test PaperClippy.sln`) **could not be run here** (no NuGet, no Windows).
+What was run instead is listed in [docs/TESTING.md](docs/TESTING.md). The first real `dotnet build` on Windows is the true
+test of `PaperClippy.App`; expect, at worst, small compile fixes.
 
 ## Layout
 
 ```
-src/PaperClippy.Core            pure logic, zero dependencies: animation, personality, speech, brain (runs/tests anywhere)
-src/PaperClippy.Infrastructure  SQLite, migrations, file log (Microsoft.Data.Sqlite)
-src/PaperClippy.App             WPF shell: Gem's window and view, bubble, settings dialog, tray, Win32 interop
+src/PaperClippy.Core            pure logic, zero dependencies: tasks, animation, personality, speech, brain (runs/tests anywhere)
+src/PaperClippy.Infrastructure  SQLite: migrations, backups, settings and task storage, file log (Microsoft.Data.Sqlite)
+src/PaperClippy.App             WPF shell: Gem, bubble, settings dialog, task manager and editor, tray, Win32 interop
 tests/                          xUnit tests for Core and Infrastructure
 assets/                         Gem artwork (SVG sources, expression sheet), icons
 docs/                           architecture, roadmap, mascot identity, manual test plan

@@ -306,7 +306,8 @@ public class MenuTests
         rig.Click(0.5);
 
         Assert.True(rig.Stage.Bubble!.IsMenu);
-        Assert.True(Ids(rig).SequenceEqual(["chat", "tour", "page:look", "settings", "quiet", "nap", "hide", "exit"]));
+        // The four task entries lead; every existing entry is still there, in its original order.
+        Assert.True(Ids(rig).SequenceEqual(["task:new", "task:open", "task:today", "task:overdue", "chat", "tour", "page:look", "settings", "quiet", "nap", "hide", "exit"]));
         Assert.Equal(SpeechPriority.User, rig.Stage.Bubble.Priority);
         Assert.Equal(MascotState.Idle, rig.Brain.State);
 
@@ -318,7 +319,7 @@ public class MenuTests
     public void EveryMenuEntry_DoesSomething()
     {
         // Menu rows must never be decoration: each id must be understood by the brain.
-        foreach (var id in new[] { "chat", "tour", "settings", "quiet", "nap", "hide", "exit" })
+        foreach (var id in new[] { "task:new", "task:open", "task:today", "task:overdue", "chat", "tour", "settings", "quiet", "nap", "hide", "exit" })
         {
             var rig = Rig();
             rig.Click(0.5);

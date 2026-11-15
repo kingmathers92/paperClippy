@@ -1,5 +1,7 @@
 using System;
 using PaperClippy.App.Mascot;
+using PaperClippy.App.Tasks;
+using PaperClippy.Core.Todos;
 using Drawing = System.Drawing;
 using WinForms = System.Windows.Forms;
 
@@ -12,6 +14,7 @@ namespace PaperClippy.App.Services;
 internal sealed class TrayIconService : IDisposable
 {
     private readonly MascotHost _mascot;
+    private readonly TaskCoordinator _tasks;
     private readonly Drawing.Icon _icon;
     private readonly WinForms.ContextMenuStrip _menu;
     private readonly WinForms.ToolStripMenuItem _toggleItem;
@@ -20,15 +23,20 @@ internal sealed class TrayIconService : IDisposable
     private readonly WinForms.NotifyIcon _notifyIcon;
     private bool _disposed;
 
-    public TrayIconService(MascotHost mascot)
+    public TrayIconService(MascotHost mascot, TaskCoordinator tasks)
     {
         _mascot = mascot;
+        _tasks = tasks;
 
         WinForms.Application.EnableVisualStyles();
         _icon = GemIcon.Create();
 
         _toggleItem = new WinForms.ToolStripMenuItem("Hide Gem", null, (_, _) => _mascot.Toggle());
         var resetItem = new WinForms.ToolStripMenuItem("Bring Gem to the Corner", null, (_, _) => _mascot.ResetPosition());
+        var newTaskItem = new WinForms.ToolStripMenuItem("New Task...", null, (_, _) => _tasks.NewTask());
+        var myTasksItem = new WinForms.ToolStripMenuItem("My Tasks", null, (_, _) => _tasks.OpenManager());
+        var todayItem = new WinForms.ToolStripMenuItem("Today's Tasks", null, (_, _) => _tasks.OpenManager(TodoView.Today));
+        var overdueItem = new WinForms.ToolStripMenuItem("Overdue Tasks", null, (_, _) => _tasks.OpenManager(TodoView.Overdue));
         _quietItem = new WinForms.ToolStripMenuItem("Quiet mode", null, (_, _) => _mascot.SetQuietMode(!_mascot.QuietMode));
         var settingsItem = new WinForms.ToolStripMenuItem("Gem Settings…", null, (_, _) => _mascot.OpenSettings());
         _focusItem = new WinForms.ToolStripMenuItem("Don't take keyboard focus (experimental)", null, (_, _) => _mascot.SetKeepFocus(!_mascot.KeepFocus))
@@ -42,6 +50,11 @@ internal sealed class TrayIconService : IDisposable
         {
             _toggleItem,
             resetItem,
+            new WinForms.ToolStripSeparator(),
+            newTaskItem,
+            myTasksItem,
+            todayItem,
+            overdueItem,
             new WinForms.ToolStripSeparator(),
             _quietItem,
             settingsItem,

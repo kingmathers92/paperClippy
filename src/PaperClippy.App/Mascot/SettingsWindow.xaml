@@ -121,6 +121,6 @@
             </StackPanel>
         </GroupBox>
 
-        <Button Content="Close" IsDefault="True" IsCancel="True" HorizontalAlignment="Right" Style="{StaticResource Retro.Button}" Click="OnCloseClicked" />
+        <Button Content="Close" HorizontalAlignment="Right" Style="{StaticResource Retro.Button}" Click="OnCloseClicked" />
     </StackPanel>
 </Window>

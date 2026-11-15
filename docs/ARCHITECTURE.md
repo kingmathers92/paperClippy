@@ -96,6 +96,45 @@ which is both the classic assistant look and one component instead of two.
 popups, which is why the menu is a custom bubble rather than a WPF `ContextMenu`. Once confirmed on hardware, flipping the
 default is a one-line change in `MascotSettings`.
 
+## Tasks (Milestone 3.2)
+
+```
+ TaskWindow / TaskEditorWindow ──► view models ──► TodoService ──► ITodoRepository ──► SqliteTodoRepository ──► SQLite
+        (WPF, thin)                (state, commands)  (rules, time, events)   (interface in Core)        (Infrastructure)
+```
+
+- **Domain lives in `Core/Todos`** and has no I/O: `TodoDraft` (validation and tag normalisation), `TodoSchedule` (overdue /
+  today / upcoming, deadlines, `NextTransition`), `TodoFilter` (views, search, priority/tag filters, four sorts with stable
+  tie-breaks and completed-last), `TodoOrdering` (neighbour swap that leaves filtered-out tasks where they are), `TodoText`
+  (wording), and `TodoService`, which validates, stamps `TimeProvider` times, calls the repository and raises `Changed`.
+- **The database is the source of truth.** The task window reloads from the database after every change (the service's
+  `Changed` event, marshalled to the UI thread) instead of patching an in-memory copy; filtering and sorting then happen in
+  memory with the same tested code, so there is no second implementation in SQL to keep consistent.
+- **Schema (migration 2)**: `todos` (id AUTOINCREMENT so ids are never reused; title, notes, `is_completed`, `priority` 0-3,
+  `due_date` as `yyyy-MM-dd`, `due_time` as `HH:mm`, UTC timestamps, `sort_order`) and `todo_tags` (composite key, case-
+  insensitive, `ON DELETE CASCADE`). CHECK constraints make the database itself refuse inconsistent rows (blank title,
+  priority out of range, completed flag without a completion time, a due time without a due date, malformed dates). Migration 1
+  is untouched.
+- **Upgrade safety**: before applying pending migrations to an existing database, `SqliteDatabase` takes a consistent copy
+  with `VACUUM INTO` into `backups/` (newest 5 kept). A failed upgrade rolls back and leaves the old database intact.
+- **Writes** that touch two tables run in one transaction taken **up front** (`BEGIN IMMEDIATE`). A test proved why: with
+  deferred transactions, concurrent re-orders (read, then write) fail with "database is locked".
+- **Off the UI thread.** `Microsoft.Data.Sqlite`'s async methods are synchronous inside, so the repository wraps every operation
+  in `Task.Run`. A test holds a write lock from another connection and checks that a simulated UI thread stays responsive.
+- **Errors**: the repository logs the full exception and throws `TodoStorageException` with a user-safe message; the service
+  adds `TodoValidationException` and `TodoNotFoundException`; view models turn each into a status-bar message or an inline
+  field error, and unexpected exceptions are logged and reported rather than swallowed.
+- **Windows are opened by `TaskCoordinator`**: at most one My Tasks window and one editor per task (plus one "new task"
+  editor), whether the request came from Gem, the tray or the window itself. Editors are owned by the task window when it is
+  open. The window remembers its position (kept on-screen with the same `ScreenPlacement` logic as Gem) and its view/sort.
+- **Gem sees tasks only as a `TodoSummary`** (counts) and three events (created, completed, overdue nudge). The host pushes the
+  summary at startup, after each change, and at the next moment it could change (`NextTransition`, one timer, no polling).
+  Reactions use new personality categories (`TaskCreated`, `TasksOverdue`) plus the existing `TaskCompleted` and `NoTasks`.
+
+**Decision: no drag-and-drop.** Re-ordering uses Move up / Move down (toolbar, context menu, Alt+Up/Down) because a reliable
+WPF drag-and-drop could not be built and tested here, and the keyboard route is accessible. It can be added later on top of
+`TodoOrdering` without changing storage.
+
 ## Threading rules
 
 All `MascotHost`/window/tray members run on the UI thread. Anything arriving on another thread (`SystemEvents`, the

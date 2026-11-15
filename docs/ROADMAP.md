@@ -23,13 +23,23 @@ Legend: ✅ done · 🟡 written, needs first Windows build/run to confirm · �
 - **Risks to watch:** CPU of animating a layered window (measure idle, celebrating and sleeping); how the focus option
   behaves with real menus and bubbles; Tahoma availability on the target machines (falls back to Segoe UI)
 
-## Milestone 3 — Notes and tasks
-- Independent sticky-note windows (colors, resize, pin/always-on-top, capsule, search, archive, image attachments)
-- Floating to-do window (priorities, due dates, tags, drag ordering, multi-line paste, progress, history)
-- Schema migrations 2+ (with the pre-migration backup above); extract `Notes`/`Todos` projects
+## Milestone 3 - Notes and tasks
+
+### 3.2 To-Do Manager (this release)
+- ✅ Task domain, validation, due-date logic, filtering, sorting, manual ordering - **tested**
+- ✅ `TodoService`, SQLite repository, migration 2, automatic pre-upgrade backup, failure handling - **tested on real SQLite** (via a stand-in provider)
+- ✅ Gem: task menu entries (with counts), reactions to creating/completing tasks, gentle overdue reminders - **tested**
+- 🟡 My Tasks window, task editor, view models, coordinator, tray entries - **written, never built or run**
+- ⬜ Drag-and-drop re-ordering (Move up/down exists)
+- ⬜ Reminders and notifications (next milestone; the scheduling foundation is in place)
+- ⬜ First-run offers *Create my first to-do* (the intro still offers tour / quiet / got it)
+
+### 3.1 Sticky Notes
+- ⬜ **Not started in this codebase.** Independent note windows, colours, resize, pin, capsule, search, archive, attachments.
+- Extract `Notes` / `Todos` into their own projects when notes arrive.
 
 ## Milestone 4 — Productivity
-- Reminders (recurring, snooze, Windows notifications that work while windows are hidden)
+- Reminders built on `TodoSchedule` / `NextTransition` (recurring, snooze, Windows notifications that work while windows are hidden)
 - Pomodoro focus timer with session history; mascot reactions
 - Start with Windows (carried over from Milestone 2)
 - Global hotkeys (new note / new task / show-hide)

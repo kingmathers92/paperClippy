@@ -29,6 +29,10 @@ public enum HostCommand
     Hide,
     Exit,
     OpenSettings,
+    NewTask,
+    OpenTasks,
+    OpenTodayTasks,
+    OpenOverdueTasks,
 }
 
 /// <summary>

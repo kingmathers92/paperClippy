@@ -34,7 +34,7 @@ public enum ChatterFrequency
     Often,
 }
 
-/// <summary>The situations Gem has something to say about. The last six are written but not triggered until their features exist.</summary>
+/// <summary>The situations Gem has something to say about. NoTasks and TaskCompleted are used by the to-do manager; the other reserved ones (deadlines, notes, focus) wait for their features.</summary>
 public enum MessageCategory
 {
     Startup,
@@ -57,6 +57,10 @@ public enum MessageCategory
     CreatingNote,
     FocusStart,
     FocusBreak,
+
+    // Tasks (Milestone 3).
+    TaskCreated,
+    TasksOverdue,
 }
 
 [Flags]

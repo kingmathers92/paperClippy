@@ -152,6 +152,22 @@ public static class MessageLibrary
         Add(FocusBreak, Tone.Sarcastic, "Break time. Yes, you may look at your phone. You will anyway.");
         Add(FocusBreak, Tone.Warm, "That was a solid session. Stand up and shake it out.");
 
+
+        // ---- Tasks (Milestone 3) ------------------------------------------------------------------------
+        Add(TaskCreated, Tone.Warm, "Added! One step closer to done.");
+        Add(TaskCreated, Tone.Warm, "Got it. You've got this.");
+        Add(TaskCreated, Tone.Witty, "Written down. Now it can stop living rent-free in your head.");
+        Add(TaskCreated, Tone.Witty, "A new task! I'll pretend I'm not impressed. (I am.)");
+        Add(TaskCreated, Tone.Sarcastic, "Another task. Bold of you to assume there'll be time for it.");
+        Add(TaskCreated, Tone.Sarcastic, "Adding it to the pile. It's a very optimistic pile.");
+
+        Add(TasksOverdue, Tone.Warm, "Hey, a few tasks are past their due date. No rush. Want to take a look?");
+        Add(TasksOverdue, Tone.Warm, "Gentle nudge: something on your list is overdue. You can still catch up.");
+        Add(TasksOverdue, Tone.Witty, "Psst... something on your list is overdue. It's not mad, just disappointed.");
+        Add(TasksOverdue, Tone.Witty, "Some tasks are waiting politely past their due date. Shall we?");
+        Add(TasksOverdue, Tone.Sarcastic, "Your overdue tasks are still there, patiently judging you.");
+        Add(TasksOverdue, Tone.Sarcastic, "Those overdue tasks aren't going to finish themselves. I checked.");
+
         return list;
     }
 }

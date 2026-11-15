@@ -3,20 +3,97 @@
 ## Automated
 
 ```powershell
-dotnet test PaperClippy.sln
+dotnet restore PaperClippy.sln
+dotnet build   PaperClippy.sln
+dotnet test    PaperClippy.sln
 ```
 
-- `PaperClippy.Core.Tests` — placement geometry (multi-monitor, negative coordinates, unplugged monitors, oversized
-  windows, non-finite saved positions), placement sanitizing, repository round-trips; the **animation engine** (blinking,
-  looking around, every state's pose, pointer-following, reactions, frame pacing, determinism, sane bounds); **personality**
-  (tone mix per attitude, no repeats, time-of-day lines, quiet hours, pokes); **speech** (typewriter, timing, bubble shape,
-  placement on any side/monitor); and **GemBrain** on a virtual clock (first run, tour, click menu and every entry,
-  chatter pacing over hours, sleep/wake/nap, priorities, hidden = zero scheduled work).
-- `PaperClippy.Infrastructure.Tests` — migrations (fresh, idempotent, incremental, rollback on failure, newer-version
-  refusal), damaged-file quarantine, settings round-trip and restart persistence, unreadable JSON, concurrent writes.
+- `PaperClippy.Core.Tests` (**252** tests; 75 of them cover tasks and Gem's task behaviour) - placement geometry; the animation engine; personality; speech; `GemBrain` on a
+  virtual clock; and, for tasks: validation and tag handling, due-date / overdue / today / upcoming rules (including the
+  exact boundaries at midnight and at a due time), filtering, searching, all four sorts, manual re-ordering, wording, the
+  service (create / update / complete / delete / reorder, UTC stamping, **local-time** queries across time zones, events,
+  failures, a failing subscriber), UI preferences, Gem's task menu / reactions / overdue reminders, and **XAML sanity** (every
+  XAML file well-formed; unique names; every handler and resource key exists).
+- `PaperClippy.Infrastructure.Tests` (**39** tests) - migrations (fresh, incremental, rollback, newer-version refusal, damaged
+  file); settings; and for tasks: field round-trips, restart persistence, update / complete / delete (tags cascade), ids never
+  reused, manual order, due dates at the edges, awkward text and SQL-injection-style input, database CHECK constraints,
+  **concurrent writers**, **concurrent read-then-write**, half-saved-task rollback, broken-database handling, the whole
+  service-over-SQLite stack across a restart, **upgrading a previous-release database** (data kept, backup made and valid,
+  retention, failed upgrade leaves the old data intact), and **the UI thread staying responsive while a database call waits**.
 
-Status of these suites when Milestone 1 was written is in the README ("Verification status"). The Infrastructure suite
-had not been executed against the real SQLite package at that point.
+### What was actually run while building this milestone (in a Linux sandbox)
+
+| Command / check | Result |
+|---|---|
+| `dotnet build src/PaperClippy.Core -warnaserror` | 0 warnings, 0 errors |
+| All Core tests (the real test files, compiled unchanged against a small xUnit-compatible runner because real xUnit could not be restored) | **252 passed, 0 failed** |
+| All Infrastructure tests (real source and tests, against **real SQLite 3.45** through a strict P/Invoke stand-in for `Microsoft.Data.Sqlite`, because the NuGet package could not be restored) | **39 passed, 0 failed** |
+| Mutation checks: broke the code on purpose in 14 places (foreign keys off, deferred transactions, tags not cleared, no backup, no thread hop, quiet mode ignored, a renamed XAML handler, ...) | every break is caught by a test; **two were initially not caught**, which exposed missing tests (concurrent re-ordering, vertical off-screen placement), now added |
+| C# compiler over all of `PaperClippy.App` | **no syntax errors**; only expected "WPF type not found" noise |
+
+### What was NOT run (and why)
+
+- `dotnet restore`, `dotnet build` and `dotnet test` on **`PaperClippy.sln`**: needs NuGet and Windows. **Not run.**
+- **Real xUnit** and the **real `Microsoft.Data.Sqlite` package**: the tests above ran against stand-ins. Differences are
+  possible in details such as provider quirks.
+- **Anything in `PaperClippy.App`**: no WPF here, so no UI or integration tests. The manual checklists below cover it.
+
+## Manual checklist - Milestone 3.2 To-Do Manager (Windows)
+
+Nothing in `PaperClippy.App` has been built or run. Use a scratch folder (`$env:PAPERCLIPPY_DATA_DIR`) and go in order; stop at
+the first failure and send me the message or a one-line description.
+
+### 0. Build and tests
+1. `dotnet restore`, `dotnet build`, `dotnet test` on `PaperClippy.sln`: clean build; **Core 252** and **Infrastructure 39** pass.
+   (The Infrastructure tests run against the real `Microsoft.Data.Sqlite` for the first time here: tell me about any failure.)
+
+### 1. The window opens and looks right
+2. Tray -> **My Tasks**: the window opens with the sidebar (All Tasks, Today, Upcoming, Overdue, Completed), toolbar, an empty
+   list with "No tasks yet..." and a **New task** button. Cream list, classic grey frame, no clipped text. Check at 100% and 150% scaling.
+3. Click **My Tasks** again (and from Gem, and the tray repeatedly): **no second window**; the existing one comes to the front, even
+   when minimised or behind another app.
+
+### 2. Creating and editing
+4. **New task** (or Ctrl+N): the editor opens with the cursor in Title. Type a title, press **Enter**: the task appears. That is the whole quick path.
+5. Open **More details** and add notes, a due date (try the Today / Tomorrow / Next week buttons), a time (`17:30`), priority and tags (try the suggestion buttons). Save: all of it shows in the list.
+6. Validation: blank title -> message under the field, window stays open with your text. Time `25:99` -> "Use 24-hour time". A time with no date -> message. 11 tags -> message.
+7. Edit (double-click, Enter, or the Edit button): fields are filled in; save updates the same task (no duplicate).
+
+### 3. Completing and deleting
+8. Click the checkbox / press Space: strikethrough and muted; counts, progress bar ("3 of 8 done") and status bar update. Click again: reopened.
+9. **Delete** (button or Delete key) asks for confirmation with **No** as the default; Yes removes it and selects the neighbour. Right-click menu does the same.
+
+### 4. Organising
+10. Make a mix: overdue (yesterday), due today, due tomorrow, undated, several priorities and tags. Check **Today / Upcoming / Overdue / Completed** and their numbers. (A task due today whose time has passed appears in both Today and Overdue: that is intended.)
+11. Search (Ctrl+F) matches titles, notes and tags; Esc clears it. Priority and tag filters combine; **Clear filters** appears only when a filter is active; empty results explain themselves.
+12. Sort by Manual / Due date / Priority / Newest; completed tasks always sink to the bottom.
+13. **Manual order**: *Move up / Move down*, Alt+Up / Alt+Down. With another sort selected you get the hint to switch to Manual order. Works while a filter is active (hidden tasks keep their places).
+14. Quit and relaunch: the same view and sort are restored, the window is where you left it, and your manual order is intact.
+
+### 5. Time
+15. Create a task due **today at a time 2 minutes from now** and leave the window open: it turns **Overdue** (red, listed under Overdue) by itself without pressing F5.
+
+### 6. Persistence and upgrades
+16. Restart the app: all tasks, completion, due dates/times, priorities, tags and order are exactly as left.
+17. **Upgrade check**: take the `paperclippy.db` from the previous release (Milestone 2) and launch this build against it: Gem's settings are kept, tasks work, and `backups\pre-migration-v1-to-v2-*.db` exists.
+18. Optional failure check: with a *copy* of the data folder, delete the `todos` table using any SQLite tool and open My Tasks: you should see a red message in the status bar (and an entry in the log), **not** a crash.
+
+### 7. Gem
+19. Click Gem: the menu starts with **New task..., My tasks, Today's tasks, Overdue tasks** (with counts when non-zero), followed by every old entry. Each one works, including with the task window closed.
+20. Add a task: Gem hops and says something encouraging (not every time: at most every 20 s). Complete one: congratulation; complete the **last** open task: confetti, then a remark about the empty list.
+21. Turn on **Quiet mode**: Gem still celebrates silently but says nothing about tasks.
+22. With overdue tasks present, about 25 seconds after launch Gem gently mentions them once.
+
+### 8. Tray
+23. **New Task..., My Tasks, Today's Tasks, Overdue Tasks** all work with the task window closed, open, or minimised, and never create duplicates.
+
+### 9. Keyboard, accessibility, multiple monitors
+24. Tab through the window; arrow keys move in the list; Enter / Space / Delete act on the selected task. Narrator reads a row as e.g. "Buy milk, not completed, High priority, due Tomorrow".
+25. Drag the window to a second monitor, close, reopen: it returns there. Unplug that monitor: the window comes back onto a visible one. The editor opens centred over the task window.
+
+### Known limitations in 3.2
+- No drag-and-drop (use Move up / Move down); no reminders or notifications yet; no Sticky Notes in this codebase.
+- "Today" includes tasks already overdue earlier today, so a task can appear in both Today and Overdue.
 
 ## Manual checklist — Milestone 1 (Windows)
 

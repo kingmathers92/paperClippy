@@ -6,11 +6,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using PaperClippy.App.Services;
+using PaperClippy.App.Tasks;
 using PaperClippy.Core.Geometry;
 using PaperClippy.Core.Mascot;
 using PaperClippy.Core.Mascot.Animation;
 using PaperClippy.Core.Mascot.Behavior;
 using PaperClippy.Core.Speech;
+using PaperClippy.Core.Todos;
 using PaperClippy.Infrastructure.Diagnostics;
 
 namespace PaperClippy.App.Mascot;
@@ -25,9 +27,12 @@ internal sealed class MascotHost : IGemStage, IDisposable
     private readonly MascotPlacementRepository _placements;
     private readonly MascotSettingsRepository _settingsRepository;
     private readonly MonitorService _monitors;
+    private readonly TodoService _todos;
+    private readonly TaskCoordinator _tasks;
     private readonly FileLog _log;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _displayChangeTimer;
+    private readonly DispatcherTimer _summaryTimer;
 
     private MascotWindow? _window;
     private MascotViewModel? _viewModel;
@@ -39,12 +44,17 @@ internal sealed class MascotHost : IGemStage, IDisposable
     private Task _saveChain = Task.CompletedTask;
     private bool _disposed;
 
-    public MascotHost(MascotPlacementRepository placements, MascotSettingsRepository settingsRepository, MonitorService monitors, FileLog log)
+    public MascotHost(MascotPlacementRepository placements, MascotSettingsRepository settingsRepository, MonitorService monitors, TodoService todos, TaskCoordinator tasks, FileLog log)
     {
         _placements = placements;
         _settingsRepository = settingsRepository;
         _monitors = monitors;
+        _todos = todos;
+        _tasks = tasks;
         _log = log;
+
+        _summaryTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher);
+        _summaryTimer.Tick += OnSummaryTimer;
 
         // Display changes arrive in bursts (resolution, DPI, docking); settle for a moment, then react once.
         _displayChangeTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMilliseconds(500) };
@@ -93,6 +103,66 @@ internal sealed class MascotHost : IGemStage, IDisposable
         }
 
         _brain.Start(_settings, _placement.Visible);
+
+        _todos.Changed += OnTodoChanged;
+        await RefreshTaskSummaryAsync();
+    }
+
+    // ================================================================ tasks (Gem only ever receives a summary and a few events)
+
+    // The service raises Changed on whichever thread finished the work; hop to the UI thread before touching Gem.
+    private void OnTodoChanged(TodoChange change)
+    {
+        if (_disposed)
+            return;
+
+        _dispatcher.InvokeAsync(() => HandleTodoChangeAsync(change));
+    }
+
+    private async Task HandleTodoChangeAsync(TodoChange change)
+    {
+        // Never throws: a problem reading tasks must not disturb Gem (it is logged inside).
+        var summary = await RefreshTaskSummaryAsync();
+
+        switch (change.Kind)
+        {
+            case TodoChangeKind.Created:
+                _brain?.OnTaskCreated();
+                break;
+
+            case TodoChangeKind.Completed when summary is not null:
+                _brain?.OnTaskCompleted(summary.Open);
+                break;
+        }
+    }
+
+    /// <summary>Re-reads the task list, tells Gem the counts, and sleeps until the next moment they could change.</summary>
+    private async Task<TodoSummary?> RefreshTaskSummaryAsync()
+    {
+        try
+        {
+            var all = await _todos.GetAllAsync();
+            var now = _todos.LocalNow;
+            var summary = TodoSchedule.Summarize(all, now);
+            _brain?.SetTaskSummary(summary);
+
+            var wait = TodoSchedule.NextTransition(all, now) - now;
+            _summaryTimer.Stop();
+            _summaryTimer.Interval = wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait + TimeSpan.FromSeconds(1);
+            _summaryTimer.Start();
+            return summary;
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Could not read the tasks for Gem's summary.", ex);
+            return null;
+        }
+    }
+
+    private async void OnSummaryTimer(object? sender, EventArgs e)
+    {
+        _summaryTimer.Stop();
+        await RefreshTaskSummaryAsync(); // handles its own errors
     }
 
     // ================================================================ showing, hiding, moving
@@ -349,6 +419,18 @@ internal sealed class MascotHost : IGemStage, IDisposable
             case HostCommand.OpenSettings:
                 OpenSettings();
                 break;
+            case HostCommand.NewTask:
+                _tasks.NewTask();
+                break;
+            case HostCommand.OpenTasks:
+                _tasks.OpenManager();
+                break;
+            case HostCommand.OpenTodayTasks:
+                _tasks.OpenManager(TodoView.Today);
+                break;
+            case HostCommand.OpenOverdueTasks:
+                _tasks.OpenManager(TodoView.Overdue);
+                break;
         }
     }
 
@@ -409,6 +491,9 @@ internal sealed class MascotHost : IGemStage, IDisposable
         }
 
         _disposed = true;
+        _todos.Changed -= OnTodoChanged;
+        _summaryTimer.Stop();
+        _summaryTimer.Tick -= OnSummaryTimer;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _displayChangeTimer.Stop();
         _displayChangeTimer.Tick -= OnDisplayChangeSettled;

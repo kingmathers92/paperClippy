@@ -16,12 +16,15 @@ public sealed class SqliteDatabase
     private readonly string _connectionString;
     private readonly IReadOnlyList<Migration> _migrations;
     private readonly FileLog? _log;
+    private readonly string? _backupDirectory;
 
-    public SqliteDatabase(string filePath, IReadOnlyList<Migration>? migrations = null, FileLog? log = null)
+    /// <param name="backupDirectory">If set, an existing database is copied here before it is upgraded (the newest <see cref="BackupsToKeep"/> are kept).</param>
+    public SqliteDatabase(string filePath, IReadOnlyList<Migration>? migrations = null, FileLog? log = null, string? backupDirectory = null)
     {
         FilePath = filePath;
         _migrations = migrations ?? Migrations.All;
         _log = log;
+        _backupDirectory = backupDirectory;
 
         for (var i = 0; i < _migrations.Count; i++)
         {
@@ -36,6 +39,8 @@ public sealed class SqliteDatabase
             Pooling = true,
         }.ToString();
     }
+
+    public const int BackupsToKeep = 5;
 
     public string FilePath { get; }
 
@@ -96,7 +101,11 @@ public sealed class SqliteDatabase
         if (current > LatestVersion)
             throw new DatabaseTooNewException(current, LatestVersion);
 
-        foreach (var migration in _migrations.Where(m => m.Version > current))
+        var pending = _migrations.Where(m => m.Version > current).ToList();
+        if (current > 0 && pending.Count > 0)
+            await BackUpBeforeUpgradeAsync(connection, current, cancellationToken).ConfigureAwait(false);
+
+        foreach (var migration in pending)
         {
             try
             {
@@ -115,6 +124,39 @@ public sealed class SqliteDatabase
             }
 
             _log?.Info($"Applied migration {migration.Version}: {migration.Description}");
+        }
+    }
+
+    /// <summary>
+    /// Copies the database (consistently, even in WAL mode) before a schema upgrade, so a bad release can't cost the user
+    /// their data. A failed backup is logged but does not block the upgrade: migrations are transactional anyway.
+    /// </summary>
+    private async Task BackUpBeforeUpgradeAsync(SqliteConnection connection, int fromVersion, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(_backupDirectory))
+            return;
+
+        try
+        {
+            Directory.CreateDirectory(_backupDirectory);
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture);
+            var target = Path.Combine(_backupDirectory, $"pre-migration-v{fromVersion}-to-v{LatestVersion}-{stamp}.db");
+
+            await using (var command = connection.CreateCommand())
+            {
+                // VACUUM INTO takes a string expression, not a bound parameter in every SQLite build: escape the quotes ourselves.
+                command.CommandText = $"VACUUM INTO '{target.Replace("'", "''")}';";
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            _log?.Info($"Backed up the database to {Path.GetFileName(target)} before upgrading from version {fromVersion}.");
+
+            foreach (var old in new DirectoryInfo(_backupDirectory).GetFiles("pre-migration-*.db").OrderByDescending(f => f.Name).Skip(BackupsToKeep))
+                old.Delete();
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            _log?.Warn("Could not back up the database before upgrading; continuing (the upgrade itself is atomic).", ex);
         }
     }
 

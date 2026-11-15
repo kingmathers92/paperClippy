@@ -1,4 +1,5 @@
 using PaperClippy.Core.Speech;
+using PaperClippy.Core.Todos;
 
 namespace PaperClippy.Core.Mascot.Behavior;
 
@@ -16,7 +17,7 @@ public static class GemMenu
 
     public static readonly (string Label, double Scale)[] Sizes = [("Small", 0.75), ("Normal", 1.0), ("Large", 1.5), ("Huge", 2.0)];
 
-    public static BubbleContent Build(string page, MascotSettings settings, double scale)
+    public static BubbleContent Build(string page, MascotSettings settings, double scale, TodoSummary? tasks = null)
     {
         var (text, choices) = page switch
         {
@@ -42,6 +43,10 @@ public static class GemMenu
             }),
             _ => ("What would you like to do?", new List<BubbleChoice>
             {
+                new("task:new", "New task…"),
+                new("task:open", "My tasks"),
+                new("task:today", tasks is { DueToday: > 0 } ? $"Today's tasks ({tasks.DueToday})" : "Today's tasks"),
+                new("task:overdue", tasks is { Overdue: > 0 } ? $"Overdue tasks ({tasks.Overdue})" : "Overdue tasks"),
                 new("chat", "Tell me something"),
                 new("tour", "Show me around"),
                 new("page:look", "Change my look…"),

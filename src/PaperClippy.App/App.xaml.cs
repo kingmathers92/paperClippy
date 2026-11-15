@@ -5,8 +5,10 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using PaperClippy.App.Mascot;
 using PaperClippy.App.Services;
+using PaperClippy.App.Tasks;
 using PaperClippy.Core.Mascot;
 using PaperClippy.Core.Settings;
+using PaperClippy.Core.Todos;
 using PaperClippy.Infrastructure;
 using PaperClippy.Infrastructure.Diagnostics;
 using PaperClippy.Infrastructure.Persistence;
@@ -89,13 +91,21 @@ public partial class PaperClippyApp : Application
 
         services.AddSingleton(paths);
         services.AddSingleton(new FileLog(paths.LogFile));
-        services.AddSingleton(sp => new SqliteDatabase(paths.DatabaseFile, log: sp.GetRequiredService<FileLog>()));
+        services.AddSingleton(sp => new SqliteDatabase(paths.DatabaseFile, log: sp.GetRequiredService<FileLog>(), backupDirectory: paths.BackupsDirectory));
         services.AddSingleton<ISettingsStore>(sp => new SqliteSettingsStore(
             sp.GetRequiredService<SqliteDatabase>(),
             sp.GetRequiredService<FileLog>()));
         services.AddSingleton<MascotPlacementRepository>();
         services.AddSingleton<MascotSettingsRepository>();
+        services.AddSingleton<ITodoRepository>(sp => new SqliteTodoRepository(sp.GetRequiredService<SqliteDatabase>(), sp.GetRequiredService<FileLog>()));
+        services.AddSingleton(sp =>
+        {
+            var log = sp.GetRequiredService<FileLog>();
+            return new TodoService(sp.GetRequiredService<ITodoRepository>()) { HandlerFailed = ex => log.Error("A task-change listener failed.", ex) };
+        });
+        services.AddSingleton<TodoPreferencesRepository>();
         services.AddSingleton<MonitorService>();
+        services.AddSingleton<TaskCoordinator>();
         services.AddSingleton<MascotHost>();
         services.AddSingleton<TrayIconService>();
 
