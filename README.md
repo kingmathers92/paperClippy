@@ -105,6 +105,19 @@ hardware before it becomes the default - see [docs/TESTING.md](docs/TESTING.md).
 Everything from Milestone 1 still applies: draggable, remembers where it lives, never lost off-screen, tray icon,
 single instance, SQLite with migrations and damaged-file recovery.
 
+## What the first real Windows build found (and what was fixed)
+
+The first `dotnet build` / `dotnet test` on a real Windows machine (run by the project owner) is the check that mattered. It found:
+
+| Finding | Cause | Status |
+|---|---|---|
+| `PaperClippy.App` failed to build: `RetroTokens.xaml: MC3074 'Setter.Template' does not exist` | My mistake from Milestone 2: a `Setter` holds its content in `<Setter.Value>`. Valid XML, so no earlier check could see it. | **Fixed**, and a new test lists every `Type.Property` element the XAML uses so an unknown one fails the test run |
+| 18 of 39 Infrastructure tests failed: `InvalidOperationException: Value must be set` | The real `Microsoft.Data.Sqlite` rejects a C# `null` parameter (SQL NULL must be `DBNull.Value`). My stand-in for the provider accepted it, hiding a real bug that would have made *saving any task without a due date fail*. | **Fixed** (3 parameters), and the stand-in is now strict in the same way |
+| `NU1903` warning on `SQLitePCLRaw.lib.e_sqlite3 2.1.11` (CVE-2025-6965) | The SQLite build bundled with `Microsoft.Data.Sqlite` is 3.49.1; no patched package exists on this package line | **Suppressed for that one advisory, with a written rationale** (see ARCHITECTURE.md). Not fixed: revisit when the provider moves to a SQLite >= 3.50.2 |
+| Core: **252 of 252 tests passed** on real xUnit | | confirmed |
+
+`PaperClippy.App`'s C# has still **not been compiled** (the XAML error stops the build first), so more compile errors are likely.
+
 ## Verification status - please read
 
 This was written in a Linux sandbox with no access to NuGet or Windows, so **the WPF layer has never been compiled or run**.
@@ -112,7 +125,7 @@ Nothing below is claimed beyond what was actually executed.
 
 | Part | Implemented | Verified how |
 |---|---|---|
-| Task domain: validation, tags, due-date / overdue / today / upcoming rules, filtering, sorting, manual ordering, wording | yes | **Tested: 59 unit tests executed and passing** (Core total: **252**) |
+| Task domain: validation, tags, due-date / overdue / today / upcoming rules, filtering, sorting, manual ordering, wording | yes | **Tested: 59 unit tests executed and passing** (Core total: **253**) |
 | `TodoService` (create / update / complete / delete / reorder, timestamps, local-time handling, events, failures) | yes | **Tested** against an in-memory repository, executed |
 | SQLite storage: schema, round-trips, restart persistence, cascade delete, constraints, concurrency, backups, migration from the previous release, failure handling | yes | **Tested: 39 Infrastructure tests (25 of them new for tasks) executed against real SQLite 3.45** through a strict P/Invoke stand-in for `Microsoft.Data.Sqlite` (not the real NuGet package); mutation-checked |
 | Gem's brain: menu entries, host commands, task reactions, overdue reminders | yes | **Tested**: 16 tests on a virtual clock, executed |

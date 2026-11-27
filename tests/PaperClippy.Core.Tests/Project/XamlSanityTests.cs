@@ -111,6 +111,31 @@ public class XamlSanityTests
                 Assert.True(keys.Contains(match.Groups[1].Value), $"{Path.GetFileName(file)}: resource '{match.Groups[1].Value}' is not defined in any XAML file");
     }
 
+    /// <summary>
+    /// Every "Type.Property" element the project's XAML uses, each of which has been checked to exist in WPF. A new one fails the
+    /// test on purpose: confirm it is real (a wrong one, like Setter.Template instead of Setter.Value, is an MC3074 build error
+    /// that well-formed XML cannot reveal), then add it here.
+    /// </summary>
+    private static readonly HashSet<string> KnownPropertyElements =
+    [
+        "Application.Resources", "Button.Visibility", "Canvas.RenderTransform", "ControlTemplate.Triggers", "Ellipse.RenderTransform",
+        "Grid.ColumnDefinitions", "Grid.RowDefinitions", "Grid.Style", "ItemsControl.ItemTemplate", "ItemsControl.ItemsPanel",
+        "ListBox.ItemTemplate", "Path.RenderTransform", "ResourceDictionary.MergedDictionaries", "Setter.Value", "Style.Triggers",
+        "TextBlock.RenderTransform", "TextBlock.Style", "UserControl.Resources", "Window.InputBindings", "Window.Resources",
+    ];
+
+    [Fact]
+    public void EveryPropertyElementInXaml_IsOneKnownToExistInWpf()
+    {
+        foreach (var file in XamlFiles())
+            foreach (Match match in Regex.Matches(File.ReadAllText(file), "<(\\w+)\\.(\\w+)[ >/]"))
+            {
+                var name = $"{match.Groups[1].Value}.{match.Groups[2].Value}";
+                Assert.True(KnownPropertyElements.Contains(name),
+                    $"{Path.GetFileName(file)}: <{name}> is not in the verified list. Check that '{match.Groups[2].Value}' really is a property of '{match.Groups[1].Value}' in WPF (for example a Setter's content is <Setter.Value>, never <Setter.Template>), then add it.");
+            }
+    }
+
     [Fact]
     public void EveryXClass_HasAMatchingPartialClassInCode()
     {

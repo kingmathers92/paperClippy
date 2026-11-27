@@ -86,11 +86,12 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
 
         TagOptions = [new TagOption("Any tag", null)];
 
-        _selectedView = Views[0];
-        _selectedPriority = PriorityOptions[0];
-        _selectedSort = SortOptions[0];
-        _selectedTag = TagOptions[0];
-        _progressText = TodoText.ProgressLabel(TodoSummary.Empty);
+        // Through the generated properties (not the backing fields). _loading is still true here, so no change handler fires.
+        SelectedView = Views[0];
+        SelectedPriority = PriorityOptions[0];
+        SelectedSort = SortOptions[0];
+        SelectedTag = TagOptions[0];
+        ProgressText = TodoText.ProgressLabel(TodoSummary.Empty);
 
         _statusTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = StatusLifetime };
         _statusTimer.Tick += (_, _) =>
@@ -118,18 +119,18 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<TodoRowViewModel> Rows { get; } = [];
 
-    [ObservableProperty] private ViewEntry _selectedView;
+    [ObservableProperty] private ViewEntry _selectedView = null!;
 
     [ObservableProperty] private string _searchText = string.Empty;
 
-    [ObservableProperty] private PriorityOption _selectedPriority;
+    [ObservableProperty] private PriorityOption _selectedPriority = null!;
 
-    [ObservableProperty] private TagOption _selectedTag;
+    [ObservableProperty] private TagOption _selectedTag = null!;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(MoveUpCommand))]
     [NotifyCanExecuteChangedFor(nameof(MoveDownCommand))]
-    private SortOption _selectedSort;
+    private SortOption _selectedSort = null!;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EditSelectedCommand))]
@@ -142,7 +143,7 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private bool _statusIsError;
 
-    [ObservableProperty] private string _progressText;
+    [ObservableProperty] private string _progressText = string.Empty;
 
     [ObservableProperty] private double _progressPercent;
 

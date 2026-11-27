@@ -42,16 +42,16 @@ public sealed partial class TaskEditorViewModel : ObservableObject
             new EditorPriority("Urgent", TodoPriority.Urgent),
         ];
 
-        _selectedPriority = PriorityOptions.First(p => p.Value == (existing?.Priority ?? TodoPriority.Normal));
+        SelectedPriority = PriorityOptions.First(p => p.Value == (existing?.Priority ?? TodoPriority.Normal));
 
         if (existing is not null)
         {
-            _title = existing.Title;
-            _notes = existing.Notes;
-            _dueDate = existing.DueDate?.ToDateTime(TimeOnly.MinValue);
-            _dueTime = existing.DueTime?.ToString("HH':'mm", CultureInfo.InvariantCulture) ?? string.Empty;
-            _tagsText = TagParser.Join(existing.Tags);
-            _detailsExpanded = existing.Notes.Length > 0 || existing.DueTime is not null || existing.Tags.Count > 0;
+            Title = existing.Title;
+            Notes = existing.Notes;
+            DueDate = existing.DueDate?.ToDateTime(TimeOnly.MinValue);
+            DueTime = existing.DueTime?.ToString("HH':'mm", CultureInfo.InvariantCulture) ?? string.Empty;
+            TagsText = TagParser.Join(existing.Tags);
+            DetailsExpanded = existing.Notes.Length > 0 || existing.DueTime is not null || existing.Tags.Count > 0;
         }
 
         RefreshSuggestions();
@@ -71,7 +71,7 @@ public sealed partial class TaskEditorViewModel : ObservableObject
 
     [ObservableProperty] private string _notes = string.Empty;
 
-    [ObservableProperty] private EditorPriority _selectedPriority;
+    [ObservableProperty] private EditorPriority _selectedPriority = null!;
 
     [ObservableProperty] private DateTime? _dueDate;
 

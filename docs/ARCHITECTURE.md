@@ -135,6 +135,21 @@ default is a one-line change in `MascotSettings`.
 WPF drag-and-drop could not be built and tested here, and the keyboard route is accessible. It can be added later on top of
 `TodoOrdering` without changing storage.
 
+## Known security advisories
+
+**GHSA-2m69-gcr7-jv3q / CVE-2025-6965 (NU1903), suppressed in `Directory.Build.props`.** `Microsoft.Data.Sqlite` bundles
+`SQLitePCLRaw.lib.e_sqlite3` 2.1.11, which contains SQLite 3.49.1. SQLite before 3.50.2 can suffer memory corruption when a
+*crafted* query uses an aggregate with more terms than the table has columns. Reviewed and accepted for now because:
+
+- no patched version exists on this package line (the advisory lists none, and the latest `Microsoft.Data.Sqlite` still bundles it);
+- exploitation needs the attacker to run their own SQL. PaperClippy only executes fixed, parameterised statements it ships with,
+  against a local, per-user file, and never runs SQL from a user, a document or the network;
+- the suppression names this single advisory, so any other finding still warns.
+
+**To revisit** when `Microsoft.Data.Sqlite` adopts SQLitePCLRaw 3.x (SQLite 3.50.4+), or earlier if PaperClippy ever gains a
+feature that runs user-supplied SQL. An untested alternative is to take SQLite from Windows itself (`SQLitePCLRaw.bundle_winsqlite3`),
+which trades this advisory for the OS's own servicing and an older SQLite; it was not adopted because it could not be tried here.
+
 ## Threading rules
 
 All `MascotHost`/window/tray members run on the UI thread. Anything arriving on another thread (`SystemEvents`, the

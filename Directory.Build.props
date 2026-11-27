@@ -9,4 +9,16 @@
     <Product>PaperClippy</Product>
     <Version>0.1.0</Version>
   </PropertyGroup>
+
+  <!--
+    SECURITY NOTE (reviewed, accepted for now). NU1903 / GHSA-2m69-gcr7-jv3q (CVE-2025-6965): the SQLite build bundled by
+    Microsoft.Data.Sqlite (SQLitePCLRaw.lib.e_sqlite3 2.1.11 = SQLite 3.49.1) can suffer memory corruption from a crafted
+    aggregate query (fixed in SQLite 3.50.2). No patched package exists on this package line (even the latest Microsoft.Data.Sqlite
+    bundles it), and PaperClippy only ever runs its own fixed, parameterised SQL on a local per-user database: it never executes
+    SQL supplied by a user, a file or the network. REVISIT when Microsoft.Data.Sqlite moves to SQLitePCLRaw 3.x (SQLite >= 3.50.2).
+    See docs/ARCHITECTURE.md ("Known security advisories"). Only this one advisory is suppressed.
+  -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-2m69-gcr7-jv3q" />
+  </ItemGroup>
 </Project>

@@ -8,7 +8,7 @@ dotnet build   PaperClippy.sln
 dotnet test    PaperClippy.sln
 ```
 
-- `PaperClippy.Core.Tests` (**252** tests; 75 of them cover tasks and Gem's task behaviour) - placement geometry; the animation engine; personality; speech; `GemBrain` on a
+- `PaperClippy.Core.Tests` (**253** tests; 75 of them cover tasks and Gem's task behaviour; the first 252 are confirmed passing on real xUnit on Windows) - placement geometry; the animation engine; personality; speech; `GemBrain` on a
   virtual clock; and, for tasks: validation and tag handling, due-date / overdue / today / upcoming rules (including the
   exact boundaries at midnight and at a due time), filtering, searching, all four sorts, manual re-ordering, wording, the
   service (create / update / complete / delete / reorder, UTC stamping, **local-time** queries across time zones, events,
@@ -26,10 +26,16 @@ dotnet test    PaperClippy.sln
 | Command / check | Result |
 |---|---|
 | `dotnet build src/PaperClippy.Core -warnaserror` | 0 warnings, 0 errors |
-| All Core tests (the real test files, compiled unchanged against a small xUnit-compatible runner because real xUnit could not be restored) | **252 passed, 0 failed** |
-| All Infrastructure tests (real source and tests, against **real SQLite 3.45** through a strict P/Invoke stand-in for `Microsoft.Data.Sqlite`, because the NuGet package could not be restored) | **39 passed, 0 failed** |
+| All Core tests (the real test files, compiled unchanged against a small xUnit-compatible runner because real xUnit could not be restored) | **253 passed, 0 failed** (the first 252 were then also confirmed on real xUnit on Windows) |
+| All Infrastructure tests (real source and tests, against **real SQLite 3.45** through a P/Invoke stand-in for `Microsoft.Data.Sqlite`, because the NuGet package could not be restored). **The first version of the stand-in was too lenient about null parameters and hid a real bug until Windows ran the tests; it now rejects them the way the real provider does.** | **39 passed, 0 failed** |
 | Mutation checks: broke the code on purpose in 14 places (foreign keys off, deferred transactions, tags not cleared, no backup, no thread hop, quiet mode ignored, a renamed XAML handler, ...) | every break is caught by a test; **two were initially not caught**, which exposed missing tests (concurrent re-ordering, vertical off-screen placement), now added |
 | C# compiler over all of `PaperClippy.App` | **no syntax errors**; only expected "WPF type not found" noise |
+
+### Lessons from the first real build (kept so the same mistakes are not repeated)
+
+1. **Well-formed XML is not valid XAML.** A wrong property element (`Setter.Template`) passes every XML check. `XamlSanityTests` now holds an explicit list of verified property elements.
+2. **A stand-in must be at least as strict as the real thing.** Where it is more lenient it hides bugs. It is still not the real provider, so connection pooling, type conversions and some messages can differ.
+3. **A green run on stand-ins is not a green build.** Treat the Windows build as the authority.
 
 ### What was NOT run (and why)
 
@@ -44,8 +50,8 @@ Nothing in `PaperClippy.App` has been built or run. Use a scratch folder (`$env:
 the first failure and send me the message or a one-line description.
 
 ### 0. Build and tests
-1. `dotnet restore`, `dotnet build`, `dotnet test` on `PaperClippy.sln`: clean build; **Core 252** and **Infrastructure 39** pass.
-   (The Infrastructure tests run against the real `Microsoft.Data.Sqlite` for the first time here: tell me about any failure.)
+1. `dotnet restore`, `dotnet build`, `dotnet test` on `PaperClippy.sln`: clean build; **Core 253** and **Infrastructure 39** pass.
+   (Infrastructure ran on the real `Microsoft.Data.Sqlite` for the first time in your build; that is how the null-parameter bug was found. The suppressed NU1903 advisory must not warn.)
 
 ### 1. The window opens and looks right
 2. Tray -> **My Tasks**: the window opens with the sidebar (All Tasks, Today, Upcoming, Overdue, Completed), toolbar, an empty

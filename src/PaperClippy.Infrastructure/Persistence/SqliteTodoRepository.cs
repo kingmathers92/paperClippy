@@ -119,7 +119,7 @@ public sealed class SqliteTodoRepository(SqliteDatabase database, FileLog? log =
                 update.CommandText =
                     "UPDATE todos SET is_completed = $done, completed_utc = $completedAt, updated_utc = $now WHERE id = $id;";
                 update.Parameters.AddWithValue("$done", completed ? 1 : 0);
-                update.Parameters.AddWithValue("$completedAt", completed ? ToDb(nowUtc) : null);
+                update.Parameters.AddWithValue("$completedAt", OrDbNull(completed ? ToDb(nowUtc) : null));
                 update.Parameters.AddWithValue("$now", ToDb(nowUtc));
                 update.Parameters.AddWithValue("$id", id);
                 changed = await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -186,8 +186,8 @@ public sealed class SqliteTodoRepository(SqliteDatabase database, FileLog? log =
         command.Parameters.AddWithValue("$title", draft.Title);
         command.Parameters.AddWithValue("$notes", draft.Notes);
         command.Parameters.AddWithValue("$priority", (int)draft.Priority);
-        command.Parameters.AddWithValue("$dueDate", draft.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$dueTime", draft.DueTime?.ToString("HH':'mm", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$dueDate", OrDbNull(draft.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        command.Parameters.AddWithValue("$dueTime", OrDbNull(draft.DueTime?.ToString("HH':'mm", CultureInfo.InvariantCulture)));
     }
 
     private static async Task InsertTagsAsync(SqliteConnection connection, SqliteTransaction transaction, long id, IReadOnlyList<string>? tags, CancellationToken cancellationToken)
@@ -266,6 +266,12 @@ public sealed class SqliteTodoRepository(SqliteDatabase database, FileLog? log =
             .Select(r => r with { Tags = tags.TryGetValue(r.Id, out var t) ? t.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList() : [] })
             .ToList();
     }
+
+    /// <summary>
+    /// Microsoft.Data.Sqlite rejects a parameter whose value is a C# <c>null</c> ("Value must be set"); SQL NULL has to be
+    /// sent as <see cref="DBNull.Value"/>. Every parameter that can be absent goes through here.
+    /// </summary>
+    private static object OrDbNull(object? value) => value ?? DBNull.Value;
 
     private static string ToDb(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture);
 
