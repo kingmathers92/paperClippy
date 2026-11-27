@@ -99,8 +99,7 @@
                     </ContextMenu>
                 </Setter.Value>
             </Setter>
-            <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick" />
-            <EventSetter Event="PreviewMouseRightButtonDown" Handler="OnRowRightClick" />
+
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
